@@ -38,3 +38,6 @@ class AlgorithmRegistry:
 
 def resolve_algorithm_key(cli_override, plan, metadata, default) -> str:
     return cli_override or plan.get("algorithm") or metadata.get("algorithm") or default
+
+
+import algorithms.coloring  
