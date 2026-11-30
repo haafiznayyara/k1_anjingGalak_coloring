@@ -569,6 +569,271 @@ def main(page: ft.Page):
         render_node_inspector(snap)
         render_schedule_table(snap)
         page.update()
+    
+    # --- Event Handlers ---
+    def on_algo_change(e):
+        state["algo"] = e.control.value
+        active = get_active_data()
+        state["step_idx"] = active["stage_indices"][0]
+        render_all()
+
+    def jump_to_stage(stage_num: int):
+        active = get_active_data()
+        state["step_idx"] = active["stage_indices"][stage_num]
+        render_all()
+
+    def on_prev_step(e):
+        if state["step_idx"] > 0:
+            state["step_idx"] -= 1
+            render_all()
+
+    def on_next_step(e):
+        active = get_active_data()
+        if state["step_idx"] < active["total_steps"] - 1:
+            state["step_idx"] += 1
+            render_all()
+
+    def on_slider_change(e):
+        state["step_idx"] = int(round(e.control.value))
+        render_all()
+
+    def on_toggle_names(e):
+        state["show_full_names"] = e.control.value
+        render_all()
+
+    # --- Tabel Perbandingan Kuantitatif ---
+    g_steps = greedy_data["total_steps"]
+    d_steps = dsatur_data["total_steps"]
+    saved_steps = g_steps - d_steps
+    hemat_pct = round((saved_steps / g_steps) * 100, 1) if g_steps else 0.0
+
+    comparison_table = ft.DataTable(
+        bgcolor="#FFFFFF",
+        border=ft.Border.all(1, "#CBD5E1"),
+        border_radius=8,
+        heading_row_color="#F1F5F9",
+        columns=[
+            ft.DataColumn(ft.Text("Metrik Evaluasi", weight=ft.FontWeight.BOLD)),
+            ft.DataColumn(ft.Text("Greedy Coloring (Basic)", weight=ft.FontWeight.BOLD)),
+            ft.DataColumn(ft.Text("DSATUR + Local Repair (SOTA)", weight=ft.FontWeight.BOLD)),
+            ft.DataColumn(ft.Text("Selisih / Efisiensi", weight=ft.FontWeight.BOLD)),
+        ],
+        rows=[
+            ft.DataRow(
+                cells=[
+                    ft.DataCell(ft.Text("Total Langkah Komputasi (total_steps)")),
+                    ft.DataCell(ft.Text(f"{g_steps} langkah")),
+                    ft.DataCell(ft.Text(f"{d_steps} langkah", weight=ft.FontWeight.BOLD, color="#15803D")),
+                    ft.DataCell(ft.Text(f"Hemat {saved_steps} langkah (-{hemat_pct}%)", weight=ft.FontWeight.BOLD, color="#15803D")),
+                ]
+            ),
+            ft.DataRow(
+                cells=[
+                    ft.DataCell(ft.Text("Langkah saat Event 1 (Pitbul di Node 4)")),
+                    ft.DataCell(ft.Text("15 langkah (Full Reset + hitung ulang 12 node)")),
+                    ft.DataCell(ft.Text("1 langkah (Incremental Local Repair)", weight=ft.FontWeight.BOLD, color="#15803D")),
+                    ft.DataCell(ft.Text("15x lebih ringkas", color="#15803D")),
+                ]
+            ),
+            ft.DataRow(
+                cells=[
+                    ft.DataCell(ft.Text("Langkah saat Event 2 (Rabies di Node 7)")),
+                    ft.DataCell(ft.Text("15 langkah (Full Reset + hitung ulang 12 node)")),
+                    ft.DataCell(ft.Text("1 langkah (Incremental Local Repair)", weight=ft.FontWeight.BOLD, color="#15803D")),
+                    ft.DataCell(ft.Text("15x lebih ringkas", color="#15803D")),
+                ]
+            ),
+            ft.DataRow(
+                cells=[
+                    ft.DataCell(ft.Text("Node Diubah Jadwalnya saat Konflik")),
+                    ft.DataCell(ft.Text("12 node (100% graf di-reset)")),
+                    ft.DataCell(ft.Text("1 node (11 node tetap stabil)", weight=ft.FontWeight.BOLD, color="#15803D")),
+                    ft.DataCell(ft.Text("91,7% jaringan stabil", color="#15803D")),
+                ]
+            ),
+            ft.DataRow(
+                cells=[
+                    ft.DataCell(ft.Text("Jumlah Slot Waktu (Chromatic Number)")),
+                    ft.DataCell(ft.Text("4 slot (Slot 0 – 3)")),
+                    ft.DataCell(ft.Text("4 slot (Slot 0 – 3)")),
+                    ft.DataCell(ft.Text("Optimal (Clique derajat 4)")),
+                ]
+            ),
+        ],
+    )
+
+    # Bar tombol inspeksi cepat untuk ke-12 vertex
+    node_selector_buttons = []
+    for n in nodes_list:
+        nid = n["id"]
+
+        def make_node_btn(target_nid):
+            def _click(e):
+                state["selected_node"] = target_nid
+                render_all()
+            return _click
+
+        node_selector_buttons.append(
+            ft.OutlinedButton(
+                content=ft.Text(f"Node {nid}", size=11, weight=ft.FontWeight.BOLD),
+                on_click=make_node_btn(nid),
+            )
+        )
+
+    legend_row = ft.Row(
+        wrap=True,
+        spacing=10,
+        controls=[
+            ft.Container(
+                bgcolor=SLOT_PALETTE[i],
+                padding=ft.Padding.symmetric(horizontal=10, vertical=4),
+                border_radius=12,
+                content=ft.Text(f"Slot Waktu {i}", color="#FFFFFF", size=11, weight=ft.FontWeight.BOLD),
+            )
+            for i in range(4)
+        ]
+        + [
+            ft.Container(
+                bgcolor="#EF4444",
+                padding=ft.Padding.symmetric(horizontal=10, vertical=4),
+                border_radius=12,
+                content=ft.Text("Lingkaran Merah = Titik Konflik Anjing", color="#FFFFFF", size=11, weight=ft.FontWeight.BOLD),
+            ),
+            ft.Container(
+                bgcolor="#16A34A",
+                padding=ft.Padding.symmetric(horizontal=10, vertical=4),
+                border_radius=12,
+                content=ft.Text("Panah Hijau = Jalur Evakuasi Aman", color="#FFFFFF", size=11, weight=ft.FontWeight.BOLD),
+            ),
+            ft.Container(
+                border=ft.Border.all(2, "#0F172A"),
+                padding=ft.Padding.symmetric(horizontal=10, vertical=3),
+                border_radius=12,
+                content=ft.Text("Ring Hitam = Node Sedang Diinspeksi", color="#0F172A", size=11, weight=ft.FontWeight.BOLD),
+            ),
+        ],
+    )
+
+    page.add(
+        ft.Text(
+            "Dashboard Interaktif Graph Coloring — Skenario Evakuasi Anjing Galak (N=12)",
+            size=22,
+            weight=ft.FontWeight.BOLD,
+            color="#0F172A",
+        ),
+        ft.Text(
+            "Perbandingan algoritma Greedy Coloring vs. DSATUR + Incremental Local Repair beserta simulasi langkah demi langkah.",
+            size=13,
+            color="#475569",
+        ),
+        ft.Divider(),
+        ft.Text("1. Tabel Komparasi Kuantitatif (Greedy vs. DSATUR)", size=16, weight=ft.FontWeight.BOLD),
+        comparison_table,
+        ft.Divider(),
+        ft.Text("2. Simulasi Interaktif Step-by-Step & Pewarnaan Simpul", size=16, weight=ft.FontWeight.BOLD),
+        ft.Container(
+            bgcolor="#FFFFFF",
+            border=ft.Border.all(1, "#CBD5E1"),
+            border_radius=10,
+            padding=12,
+            content=ft.Column(
+                spacing=10,
+                controls=[
+                    ft.Row(
+                        wrap=True,
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                        controls=[
+                            ft.Row(
+                                spacing=12,
+                                controls=[
+                                    ft.Text("Algoritma:", weight=ft.FontWeight.BOLD, size=13),
+                                    ft.RadioGroup(
+                                        value="dsatur",
+                                        on_change=on_algo_change,
+                                        content=ft.Row(
+                                            [
+                                                ft.Radio(value="dsatur", label="DSATUR + Local Repair (16 Step)"),
+                                                ft.Radio(value="greedy", label="Greedy Coloring (44 Step)"),
+                                            ]
+                                        ),
+                                    ),
+                                ],
+                            ),
+                            ft.Row(
+                                spacing=8,
+                                controls=[
+                                    ft.Text("Lompat ke Tahap:", weight=ft.FontWeight.BOLD, size=12),
+                                    ft.Button("Kondisi Normal", on_click=lambda e: jump_to_stage(0)),
+                                    ft.Button("Event 1: Pitbul (Node 4)", on_click=lambda e: jump_to_stage(1)),
+                                    ft.Button("Event 2: Rabies (Node 7)", on_click=lambda e: jump_to_stage(2)),
+                                    ft.Switch(label="Tampilkan Nama Lokasi", value=True, on_change=on_toggle_names),
+                                ],
+                            ),
+                        ],
+                    ),
+                    ft.Row(
+                        spacing=10,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                        controls=[
+                            ft.OutlinedButton("◀ Prev Step", on_click=on_prev_step),
+                            step_slider,
+                            ft.OutlinedButton("Next Step ▶", on_click=on_next_step),
+                            step_counter_txt,
+                        ],
+                    ),
+                ],
+            ),
+        ),
+        legend_row,
+        ft.Row(
+            vertical_alignment=ft.CrossAxisAlignment.START,
+            spacing=16,
+            controls=[
+                ft.Container(
+                    bgcolor="#FFFFFF",
+                    border=ft.Border.all(1, "#CBD5E1"),
+                    border_radius=10,
+                    padding=14,
+                    content=ft.Column(
+                        spacing=6,
+                        controls=[
+                            stage_title_txt,
+                            stage_subtitle_txt,
+                            route_banner_txt,
+                            canvas_graph,
+                        ],
+                    ),
+                ),
+                ft.Container(
+                    expand=True,
+                    bgcolor="#FFFFFF",
+                    border=ft.Border.all(1, "#CBD5E1"),
+                    border_radius=10,
+                    padding=14,
+                    content=ft.Column(
+                        spacing=8,
+                        controls=[
+                            ft.Text("Trace Eksekusi Algoritma (Klik Step untuk Lompat)", size=15, weight=ft.FontWeight.BOLD),
+                            trace_list,
+                        ],
+                    ),
+                ),
+            ],
+        ),
+        ft.Divider(),
+        ft.Text("3. Inspektor Detail Vertex & Jadwal Evakuasi Tiap Persimpangan", size=16, weight=ft.FontWeight.BOLD),
+        ft.Row(wrap=True, spacing=6, controls=node_selector_buttons),
+        ft.Container(
+            bgcolor="#FFFFFF",
+            border=ft.Border.all(1, "#CBD5E1"),
+            border_radius=10,
+            padding=14,
+            content=node_inspector_box,
+        ),
+        schedule_table_holder,
+    )
+
+    render_all()
         
 if __name__ == "__main__":
     ft.run(main)
